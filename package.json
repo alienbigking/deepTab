@@ -1,6 +1,6 @@
 {
   "name": "deepTab",
-  "version": "1.1.0",
+  "version": "1.1.2",
   "description": "A customizable Chrome new tab extension with search, shortcuts, wallpapers, widgets, and settings.",
   "main": "index.js",
   "scripts": {
@@ -8,10 +8,13 @@
     "plasmo:build": "plasmo build",
     "dev": "webpack --mode=development --env APP_ENV=develop --watch",
     "start": "webpack serve --config webpack.config.js --mode=development --env APP_ENV=develop",
-    "build": "webpack --mode=production --env APP_ENV=production",
+    "build": "npm run build:production",
     "build:develop": "webpack --mode=development --env APP_ENV=develop",
     "build:stage": "webpack --mode=production --env APP_ENV=stage",
+    "prebuild:stage": "npm run check:i18n",
     "build:production": "webpack --mode=production --env APP_ENV=production",
+    "prebuild:production": "npm run check:i18n && node scripts/bump-production-version.mjs",
+    "check:i18n": "node scripts/check-i18n.mjs",
     "download:search-icons": "node scripts/download-search-engine-icons.mjs",
     "lint": "eslint 'src/**/*.{ts,tsx,js,jsx}'",
     "format": "prettier --write 'src/**/*.{ts,tsx,js,jsx,json,css,scss,md}'",

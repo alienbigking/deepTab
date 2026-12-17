@@ -22,14 +22,14 @@ const configMap: Record<EnvName, Omit<IEnv, 'APP_ENV' | 'NODE_ENV' | 'isDevelopm
     ENABLE_MOCK: true
   },
   stage: {
-    HOST_API_URL: 'http://101.33.234.107:3000',
+    HOST_API_URL: 'https://api.deepseaspace.com',
     OAUTH_CLIENT_ID: 'webapp_prod_9bc1',
     OAUTH_CLIENT_SECRET: '27f9b0c8dc2d968117c270a64c22e318',
     LOG_LEVEL: 'info',
     ENABLE_MOCK: false
   },
   production: {
-    HOST_API_URL: 'http://101.33.234.107:3000',
+    HOST_API_URL: 'https://api.deepseaspace.com',
     OAUTH_CLIENT_ID: 'webapp_prod_9bc1',
     OAUTH_CLIENT_SECRET: '27f9b0c8dc2d968117c270a64c22e318',
     LOG_LEVEL: 'warn',

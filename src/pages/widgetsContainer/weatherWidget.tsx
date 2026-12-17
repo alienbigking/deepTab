@@ -208,7 +208,12 @@ const WeatherWidget: React.FC = () => {
         variant='borderless'
         onClick={() => setOpen(true)}
       >
-        <Spin spinning={loading && !data}>
+        <div className={styles.widgetContentShell}>
+          {loading && !data && (
+            <div className={styles.widgetLoadingOverlay} aria-label={t('common.loading')}>
+              <Spin />
+            </div>
+          )}
           <div className={styles.weatherWidget}>
             <div className={styles.weatherCompact}>
               <div className={styles.weatherCompactMain}>
@@ -217,33 +222,37 @@ const WeatherWidget: React.FC = () => {
                     {data?.city || t('weather.title', { defaultValue: 'Weather' })}
                   </div>
                   <div className={styles.weatherCompactDesc}>
-                    {data ? conditionText(data.condition) : t('common.loading')}
+                    {data?.unavailable
+                      ? t('weather.unavailable', { defaultValue: 'Weather is temporarily unavailable' })
+                      : data
+                        ? conditionText(data.condition)
+                        : t('common.loading')}
                   </div>
                 </div>
               </div>
               <div className={styles.weatherCompactCurrent}>
                 <div className={styles.weatherCompactTemp}>
-                  <span>{data?.temperature ?? '--'}</span>°
+                  <span>{data?.unavailable ? '--' : data?.temperature ?? '--'}</span>{data?.unavailable ? '' : '°'}
                 </div>
-                <span className={styles.weatherCompactIcon}>{data?.icon || '☀️'}</span>
+                <span className={styles.weatherCompactIcon}>{data?.unavailable ? '--' : data?.icon || '☀️'}</span>
               </div>
             </div>
 
             <div className={styles.weatherCompactMetrics}>
               <div>
-                <strong>{data?.humidity ?? '--'}%</strong>
+                <strong>{data?.unavailable ? '--' : `${data?.humidity ?? '--'}%`}</strong>
                 <span>{t('weather.humidity', { defaultValue: 'Humidity' })}</span>
               </div>
               <div>
-                <strong>{directionText(data?.windDirection)}</strong>
+                <strong>{data?.unavailable ? '--' : directionText(data?.windDirection)}</strong>
                 <span>{t('weather.windDirection', { defaultValue: 'Wind' })}</span>
               </div>
               <div>
-                <strong>{data?.windSpeed ?? '--'}km/h</strong>
+                <strong>{data?.unavailable ? '--' : `${data?.windSpeed ?? '--'}km/h`}</strong>
                 <span>{t('weather.windSpeed', { defaultValue: 'Wind speed' })}</span>
               </div>
               <div>
-                <strong>{data?.pressure ?? '--'}</strong>
+                <strong>{data?.unavailable ? '--' : data?.pressure ?? '--'}</strong>
                 <span>{t('weather.pressure', { defaultValue: 'Pressure' })}</span>
               </div>
             </div>
@@ -259,7 +268,7 @@ const WeatherWidget: React.FC = () => {
               ))}
             </div>
           </div>
-        </Spin>
+        </div>
       </Card>
 
       <Modal
@@ -325,9 +334,11 @@ const WeatherWidget: React.FC = () => {
               <div>
                 <div className={styles.weatherCity}>{data?.city || t('common.loading')}</div>
                 <div className={styles.weatherDesc}>
-                  {conditionText(data?.condition)} ·{' '}
-                  {t('weather.feelsLike', { defaultValue: 'Feels like' })}{' '}
-                  {data?.apparentTemperature ?? '--'}°
+                  {data?.unavailable
+                    ? t('weather.unavailable', { defaultValue: 'Weather is temporarily unavailable' })
+                    : <>{conditionText(data?.condition)} ·{' '}
+                      {t('weather.feelsLike', { defaultValue: 'Feels like' })}{' '}
+                      {data?.apparentTemperature ?? '--'}°</>}
                 </div>
                 <div className={styles.weatherUpdated}>
                   {data?.updatedAt
@@ -341,47 +352,47 @@ const WeatherWidget: React.FC = () => {
                 </div>
               </div>
               <div className={styles.weatherTemp}>
-                <span className={styles.weatherIcon}>{data?.icon || '☀️'}</span>
-                <span className={styles.tempNumber}>{data?.temperature ?? '--'}</span>
-                <span className={styles.tempUnit}>°</span>
+                <span className={styles.weatherIcon}>{data?.unavailable ? '--' : data?.icon || '☀️'}</span>
+                <span className={styles.tempNumber}>{data?.unavailable ? '--' : data?.temperature ?? '--'}</span>
+                {!data?.unavailable && <span className={styles.tempUnit}>°</span>}
               </div>
             </div>
 
             <div className={styles.weatherMetrics}>
               <div>
                 <span>{t('weather.humidity', { defaultValue: 'Humidity' })}</span>
-                <strong>{data?.humidity ?? '--'}%</strong>
+                <strong>{data?.unavailable ? '--' : `${data?.humidity ?? '--'}%`}</strong>
               </div>
               <div>
                 <span>{t('weather.wind', { defaultValue: 'Wind' })}</span>
                 <strong>
-                  {directionText(data?.windDirection)} {data?.windSpeed ?? '--'}km/h
+                  {data?.unavailable ? '--' : `${directionText(data?.windDirection)} ${data?.windSpeed ?? '--'}km/h`}
                 </strong>
               </div>
               <div>
                 <span>{t('weather.precipitation', { defaultValue: 'Precipitation' })}</span>
-                <strong>{data?.precipitationProbability ?? '--'}%</strong>
+                <strong>{data?.unavailable ? '--' : `${data?.precipitationProbability ?? '--'}%`}</strong>
               </div>
               <div>
                 <span>{t('weather.pressure', { defaultValue: 'Pressure' })}</span>
-                <strong>{data?.pressure ?? '--'}hPa</strong>
+                <strong>{data?.unavailable ? '--' : `${data?.pressure ?? '--'}hPa`}</strong>
               </div>
               <div>
                 <span>{t('weather.cloudCover', { defaultValue: 'Cloud cover' })}</span>
-                <strong>{data?.cloudCover ?? '--'}%</strong>
+                <strong>{data?.unavailable ? '--' : `${data?.cloudCover ?? '--'}%`}</strong>
               </div>
               <div>
                 <span>UV</span>
-                <strong>{data?.uvIndex ?? '--'}</strong>
+                <strong>{data?.unavailable ? '--' : data?.uvIndex ?? '--'}</strong>
               </div>
             </div>
 
             <div className={styles.weatherSun}>
               <span>
-                {t('weather.sunrise', { defaultValue: 'Sunrise' })} {data?.sunrise || '--'}
+                {t('weather.sunrise', { defaultValue: 'Sunrise' })} {data?.unavailable ? '--' : data?.sunrise || '--'}
               </span>
               <span>
-                {t('weather.sunset', { defaultValue: 'Sunset' })} {data?.sunset || '--'}
+                {t('weather.sunset', { defaultValue: 'Sunset' })} {data?.unavailable ? '--' : data?.sunset || '--'}
               </span>
             </div>
 

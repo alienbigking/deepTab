@@ -1,6 +1,9 @@
 import { env } from '@/config/env'
 import http from '@/utils/http'
 import type { DeepTabSyncPayload, DeepTabSyncRecord } from '../types/deepTabSync'
+import type { AppItem, AppNode } from '@/pages/appGrid/types/appGrid'
+import type { AppCategory } from '@/pages/appCategory/types/appCategory'
+import type { ITodoItem } from '@/pages/widgetsContainer/types/widgetsContainer'
 import {
   DEEP_TAB_SYNC_BASELINE_KEY,
   DEEP_TAB_SYNC_CLOUD_UPDATED_AT_KEY,
@@ -16,7 +19,7 @@ interface SyncBaseline {
 export type DeepTabSyncComparison =
   | { status: 'equal'; cloud: DeepTabSyncRecord | null }
   | { status: 'localOnly'; cloud: DeepTabSyncRecord | null }
-  | { status: 'cloudOnly'; cloud: DeepTabSyncRecord }
+  | { status: 'cloudOnly'; cloud: DeepTabSyncRecord; local: DeepTabSyncPayload }
   | { status: 'conflict'; cloud: DeepTabSyncRecord }
 
 const SYNC_KEYS = [
@@ -91,39 +94,132 @@ const canonicalize = (value: unknown): unknown => {
     }, {})
 }
 
-const payloadsEqual = (left?: DeepTabSyncPayload, right?: DeepTabSyncPayload) =>
-  JSON.stringify(canonicalize(left || {})) === JSON.stringify(canonicalize(right || {}))
+const valuesEqual = (left: unknown, right: unknown) =>
+  JSON.stringify(canonicalize(left)) === JSON.stringify(canonicalize(right))
 
-const mergeById = <T extends { id: string }>(local: T[] = [], cloud: T[] = []): T[] => {
-  const localIds = new Set(local.map((item) => item.id))
-  return [...local, ...cloud.filter((item) => !localIds.has(item.id))]
+const mergeByKey = <T>(
+  baseline: T[] = [],
+  local: T[] = [],
+  cloud: T[] = [],
+  keyOf: (item: T) => string,
+  reconcile: (base: T | undefined, local: T, cloud: T) => T
+): T[] => {
+  const baseByKey = new Map(baseline.map((item) => [keyOf(item), item]))
+  const localByKey = new Map(local.map((item) => [keyOf(item), item]))
+  const cloudByKey = new Map(cloud.map((item) => [keyOf(item), item]))
+  const originalOrder = baseline.map(keyOf).filter((id) => localByKey.has(id))
+  const localOrder = local.map(keyOf).filter((id) => baseByKey.has(id))
+  const preferred = valuesEqual(originalOrder, localOrder)
+    ? [...cloud, ...local]
+    : [...local, ...cloud]
+
+  return [...new Set(preferred.map(keyOf))].flatMap((id) => {
+    const base = baseByKey.get(id)
+    const left = localByKey.get(id)
+    const right = cloudByKey.get(id)
+    if (base !== undefined && (left === undefined || right === undefined)) return []
+    if (left === undefined) return right === undefined ? [] : [right]
+    if (right === undefined) return [left]
+    return [reconcile(base, left, right)]
+  })
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+
+const mergeFields = <T extends object>(baseline: T | undefined, local: T, cloud: T): T =>
+  Object.fromEntries(
+    [
+      ...new Set([...Object.keys(baseline || {}), ...Object.keys(local), ...Object.keys(cloud)])
+    ].map((key) => {
+      const field = key as keyof T
+      const base = baseline?.[field]
+      const left = local[field]
+      const right = cloud[field]
+      if (baseline && valuesEqual(left, base)) return [key, right]
+      if (isRecord(base) && isRecord(left) && isRecord(right)) {
+        return [key, mergeFields(base, left, right)]
+      }
+      const value = baseline ? left : (left ?? right)
+      return [key, value]
+    })
+  ) as T
 
 const mergePayloads = (
   local: DeepTabSyncPayload,
-  cloud: DeepTabSyncPayload
-): DeepTabSyncPayload => ({
-  ...cloud,
-  ...local,
-  appGridData: mergeById(local.appGridData, cloud.appGridData).map((item, order) => ({
-    ...item,
-    order,
-    syncStatus: 'pending'
-  })),
-  appCategories: mergeById(local.appCategories, cloud.appCategories).map((item, order) => ({
-    ...item,
-    order
-  })),
-  todoList: mergeById(local.todoList, cloud.todoList),
-  bottomBarPins: {
-    pinnedAppIds: Array.from(
-      new Set([
-        ...(local.bottomBarPins?.pinnedAppIds || []),
-        ...(cloud.bottomBarPins?.pinnedAppIds || [])
-      ])
+  cloud: DeepTabSyncPayload,
+  baseline?: DeepTabSyncPayload
+): DeepTabSyncPayload => {
+  const result = mergeFields(baseline, local, cloud)
+  const id = (item: { id: string }) => item.id
+  if (local.appGridData || cloud.appGridData) {
+    const nodes = mergeByKey<AppNode>(
+      baseline?.appGridData,
+      local.appGridData,
+      cloud.appGridData,
+      id,
+      (base, left, right) => {
+        if (left.type !== 'folder' || right.type !== 'folder') return mergeFields(base, left, right)
+        return {
+          ...mergeFields(base?.type === 'folder' ? base : undefined, left, right),
+          children: mergeByKey<AppItem>(
+            base?.type === 'folder' ? base.children : [],
+            left.children,
+            right.children,
+            id,
+            mergeFields
+          )
+        }
+      }
+    )
+    const rootIds = new Set(nodes.map(id))
+    result.appGridData = nodes.map((node, order) => ({
+      ...node,
+      ...(node.type === 'folder'
+        ? {
+            children: node.children
+              .filter((child) => {
+                if (rootIds.has(child.id)) return false
+                rootIds.add(child.id)
+                return true
+              })
+              .map((child, childOrder) => ({ ...child, order: childOrder }))
+          }
+        : {}),
+      order
+    }))
+  }
+  if (local.appCategories || cloud.appCategories) {
+    result.appCategories = mergeByKey<AppCategory>(
+      baseline?.appCategories,
+      local.appCategories,
+      cloud.appCategories,
+      id,
+      mergeFields
+    ).map((item, order) => ({ ...item, order }))
+  }
+  if (local.todoList || cloud.todoList) {
+    result.todoList = mergeByKey<ITodoItem>(
+      baseline?.todoList,
+      local.todoList,
+      cloud.todoList,
+      id,
+      mergeFields
     )
   }
-})
+  if (local.bottomBarPins || cloud.bottomBarPins) {
+    result.bottomBarPins = {
+      pinnedAppIds: mergeByKey(
+        baseline?.bottomBarPins?.pinnedAppIds,
+        local.bottomBarPins?.pinnedAppIds,
+        cloud.bottomBarPins?.pinnedAppIds,
+        (pin) => pin,
+        (_base, pin) => pin
+      )
+    }
+  }
+  return result
+}
 
 const rememberCloudRecord = async (record: DeepTabSyncRecord | null) => {
   if (!record) return
@@ -144,6 +240,10 @@ export default {
     return storageToPayload(storage)
   },
 
+  async matchesLocalPayload(payload: DeepTabSyncPayload): Promise<boolean> {
+    return valuesEqual(await this.collectLocalPayload(), payload)
+  },
+
   async applyPayloadToLocal(payload: DeepTabSyncPayload): Promise<void> {
     const data = payloadToStorage(payload)
     if (Object.keys(data).length > 0) {
@@ -158,15 +258,22 @@ export default {
     return response.data?.syncData || null
   },
 
-  async saveCloudSync(payload: DeepTabSyncPayload): Promise<DeepTabSyncRecord | null> {
-    const response = await http<{ syncData: DeepTabSyncRecord }>(buildUrl('/api/deepTab/sync'), {
-      method: 'PUT',
-      data: {
-        version: 1,
-        payload
+  async saveCloudSync(
+    payload: DeepTabSyncPayload,
+    expectedVersion: number | null
+  ): Promise<DeepTabSyncRecord> {
+    const response = await http<{ syncData: DeepTabSyncRecord }>(
+      buildUrl('/api/deepTab/sync/conditional'),
+      {
+        method: 'PUT',
+        data: {
+          expectedVersion,
+          payload
+        }
       }
-    })
+    )
     const record = response.data?.syncData || null
+    if (!record) throw new Error('Could not verify the saved cloud configuration')
     await rememberCloudRecord(record)
     return record
   },
@@ -183,27 +290,24 @@ export default {
     ])
 
     if (!cloud) return { status: 'localOnly', cloud: null }
-    if (payloadsEqual(local, cloud.payload)) return { status: 'equal', cloud }
+    if (valuesEqual(local, cloud.payload)) return { status: 'equal', cloud }
 
     const baseline = storage[DEEP_TAB_SYNC_BASELINE_KEY] as SyncBaseline | undefined
     if (!baseline || baseline.userId !== cloud.userId) {
-      const previousCloudUpdateDate = Number(storage[DEEP_TAB_SYNC_CLOUD_UPDATED_AT_KEY]) || 0
-      if (previousCloudUpdateDate && previousCloudUpdateDate === Number(cloud.updateDate)) {
-        return { status: 'localOnly', cloud }
-      }
       return { status: 'conflict', cloud }
     }
 
-    const localChanged = !payloadsEqual(local, baseline.payload)
-    const cloudChanged = !payloadsEqual(cloud.payload, baseline.payload)
+    const localChanged = !valuesEqual(local, baseline.payload)
+    const cloudChanged = !valuesEqual(cloud.payload, baseline.payload)
     if (localChanged && cloudChanged) return { status: 'conflict', cloud }
-    if (cloudChanged) return { status: 'cloudOnly', cloud }
+    if (cloudChanged) return { status: 'cloudOnly', cloud, local }
     return { status: 'localOnly', cloud }
   },
 
-  async uploadLocalToCloud(): Promise<DeepTabSyncRecord | null> {
+  async uploadLocalToCloud(cloud?: DeepTabSyncRecord | null): Promise<DeepTabSyncRecord> {
+    const current = cloud === undefined ? await this.getCloudSync() : cloud
     const payload = await this.collectLocalPayload()
-    return this.saveCloudSync(payload)
+    return this.saveCloudSync(payload, current?.version ?? null)
   },
 
   async downloadCloudToLocal(
@@ -222,9 +326,20 @@ export default {
   },
 
   async mergeWithCloud(record: DeepTabSyncRecord): Promise<DeepTabSyncRecord | null> {
-    const local = await this.collectLocalPayload()
-    const merged = mergePayloads(local, record.payload)
-    await this.applyPayloadToLocal(merged)
-    return this.saveCloudSync(merged)
+    const [local, stored] = await Promise.all([
+      this.collectLocalPayload(),
+      chrome.storage.local.get(DEEP_TAB_SYNC_BASELINE_KEY)
+    ])
+    const baseline = stored[DEEP_TAB_SYNC_BASELINE_KEY] as SyncBaseline | undefined
+    const merged = mergePayloads(
+      local,
+      record.payload,
+      baseline?.userId === record.userId ? baseline.payload : undefined
+    )
+    const saved = await this.saveCloudSync(merged, record.version)
+    const latest = await this.collectLocalPayload()
+    const reconciled = valuesEqual(latest, local) ? merged : mergePayloads(latest, merged, local)
+    await this.applyPayloadToLocal(reconciled)
+    return saved
   }
 }

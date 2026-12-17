@@ -78,15 +78,11 @@
 .homePage {
   width: 100%;
   min-height: calc(100vh - var(--dt-main-grid-top-offset, 156px));
-  will-change: transform, opacity, filter;
-  transform: translate3d(0, 0, 0);
-  backface-visibility: hidden;
 }
 
 .homePageAnimating {
   animation-duration: 780ms;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-  animation-fill-mode: both;
 }
 
 .homePageInNextA {
@@ -102,70 +98,42 @@
 }
 
 @keyframes homePageInNextA {
-  0% {
-    opacity: 0;
-    filter: blur(6px);
-    transform: translate3d(0, 30px, 0) scale(0.9);
+  from {
+    transform: translateY(30px);
   }
-  40% {
-    opacity: 1;
-    filter: blur(0);
-  }
-  100% {
-    opacity: 1;
-    filter: blur(0);
-    transform: translate3d(0, 0, 0) scale(1);
+
+  to {
+    transform: none;
   }
 }
 
 @keyframes homePageInNextB {
-  0% {
-    opacity: 0;
-    filter: blur(6px);
-    transform: translate3d(0, 30px, 0) scale(0.9);
+  from {
+    transform: translateY(30px);
   }
-  40% {
-    opacity: 1;
-    filter: blur(0);
-  }
-  100% {
-    opacity: 1;
-    filter: blur(0);
-    transform: translate3d(0, 0, 0) scale(1);
+
+  to {
+    transform: none;
   }
 }
 
 @keyframes homePageInPrevA {
-  0% {
-    opacity: 0;
-    filter: blur(6px);
-    transform: translate3d(0, -30px, 0) scale(0.9);
+  from {
+    transform: translateY(-30px);
   }
-  40% {
-    opacity: 1;
-    filter: blur(0);
-  }
-  100% {
-    opacity: 1;
-    filter: blur(0);
-    transform: translate3d(0, 0, 0) scale(1);
+
+  to {
+    transform: none;
   }
 }
 
 @keyframes homePageInPrevB {
-  0% {
-    opacity: 0;
-    filter: blur(6px);
-    transform: translate3d(0, -30px, 0) scale(0.9);
+  from {
+    transform: translateY(-30px);
   }
-  40% {
-    opacity: 1;
-    filter: blur(0);
-  }
-  100% {
-    opacity: 1;
-    filter: blur(0);
-    transform: translate3d(0, 0, 0) scale(1);
+
+  to {
+    transform: none;
   }
 }
 

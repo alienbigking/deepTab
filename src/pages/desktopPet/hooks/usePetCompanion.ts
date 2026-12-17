@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useWidgetsContainerStore from '@/pages/widgetsContainer/stores/widgetsContainer'
 import widgetsContainerService from '@/pages/widgetsContainer/services/widgetsContainer'
-import petFocusTimerService, { PET_FOCUS_TIMER_EVENT } from '../services/petFocusTimer'
+import petFocusTimerService, { PET_FOCUS_COMPLETION_KEY, PET_FOCUS_TIMER_KEY } from '../services/petFocusTimer'
 import petMessagesService from '../services/petMessages'
 import type { DesktopPetConfig, DesktopPetMessage, DesktopPetMood } from '../types/desktopPet'
 
@@ -64,7 +64,6 @@ const getGreetingPeriod = () => {
 export default function usePetCompanion(config: DesktopPetConfig) {
   const { t, i18n } = useTranslation()
   const weather = useWidgetsContainerStore((state) => state.weatherData)
-  const todos = useWidgetsContainerStore((state) => state.todoList)
   const [message, setMessage] = useState<DesktopPetMessage | null>(null)
   const [mood, setMood] = useState<DesktopPetMood>('idle')
   const hideTimerRef = useRef<number | null>(null)
@@ -73,7 +72,6 @@ export default function usePetCompanion(config: DesktopPetConfig) {
   const lastQuoteAtRef = useRef(Date.now())
   const lastWeatherAtRef = useRef(0)
   const lastHolidayDateRef = useRef('')
-  const focusCompletionRef = useRef('')
   const lastGreetingPeriodRef = useRef('')
 
   const showMessage = useCallback(
@@ -126,41 +124,46 @@ export default function usePetCompanion(config: DesktopPetConfig) {
 
   const checkTodo = useCallback(async () => {
     if (!config.todoReminderEnabled) return false
-    const currentTodos = todos.length ? todos : await widgetsContainerService.getTodoList()
-    const due = currentTodos.find(
-      (item) => !item.completed && item.reminderAt && item.reminderAt <= Date.now()
-    )
+    const due = await navigator.locks.request(TODO_SEEN_KEY, async () => {
+      if (document.hidden) return undefined
+      const [currentTodos, stored] = await Promise.all([
+        widgetsContainerService.getTodoList(),
+        chrome.storage.local.get(TODO_SEEN_KEY)
+      ])
+      const keyOf = (item: (typeof currentTodos)[number]) => `${item.id}:${item.reminderAt}`
+      const currentKeys = new Set(currentTodos.filter((item) => item.reminderAt).map(keyOf))
+      const seen = new Set<string>(
+        Array.isArray(stored[TODO_SEEN_KEY])
+          ? stored[TODO_SEEN_KEY].filter((key: string) => currentKeys.has(key))
+          : []
+      )
+      const now = Date.now()
+      const next = currentTodos.find((item) =>
+        !item.completed && item.reminderAt && item.reminderAt <= now && !seen.has(keyOf(item))
+      )
+      if (next) await chrome.storage.local.set({ [TODO_SEEN_KEY]: [...seen, keyOf(next)] })
+      return next
+    })
     if (!due) return false
-    const key = `${due.id}:${due.reminderAt}`
-    const stored = await chrome.storage.local.get([TODO_SEEN_KEY])
-    const seen = Array.isArray(stored[TODO_SEEN_KEY]) ? stored[TODO_SEEN_KEY] : []
-    if (seen.includes(key)) return false
-    await chrome.storage.local.set({ [TODO_SEEN_KEY]: [...seen.slice(-99), key] })
     showMessage(t('pet.messages.todoDue', { task: due.text }), 'happy', 8, true)
     return true
-  }, [config.todoReminderEnabled, showMessage, t, todos])
+  }, [config.todoReminderEnabled, showMessage, t])
 
   const checkFocus = useCallback(async () => {
+    if (!config.enabled || config.quietMode || document.hidden) return false
     const timer = await petFocusTimerService.get()
-    if (timer.status !== 'running') {
-      if (timer.status === 'paused') setMood('focus')
-      else setMood((current) => (current === 'focus' ? 'idle' : current))
-      return false
-    }
-    setMood('focus')
-    if (timer.endAt > Date.now()) return false
-    const completionKey = `${timer.mode}:${timer.endAt}`
-    if (focusCompletionRef.current === completionKey) return false
-    focusCompletionRef.current = completionKey
-    await petFocusTimerService.reset()
+    if (timer.status !== 'idle') setMood('focus')
+    else setMood((current) => (current === 'focus' ? 'idle' : current))
+    const completion = await petFocusTimerService.claimCompletion()
+    if (!completion) return false
     showMessage(
-      timer.mode === 'focus' ? t('pet.messages.focusComplete') : t('pet.messages.breakComplete'),
+      completion === 'focus' ? t('pet.messages.focusComplete') : t('pet.messages.breakComplete'),
       'happy',
       8,
       true
     )
     return true
-  }, [showMessage, t])
+  }, [config.enabled, config.quietMode, showMessage, t])
 
   const checkWeather = useCallback(() => {
     if (
@@ -172,8 +175,8 @@ export default function usePetCompanion(config: DesktopPetConfig) {
     let content = ''
     if ((weather.precipitationProbability || 0) >= 60 || /rain|storm/.test(weather.condition))
       content = t('pet.messages.rainCare')
-    else if (weather.temperature >= 32) content = t('pet.messages.hotCare')
-    else if (weather.temperature <= 8) content = t('pet.messages.coldCare')
+    else if (!weather.unavailable && weather.temperature >= 32) content = t('pet.messages.hotCare')
+    else if (!weather.unavailable && weather.temperature <= 8) content = t('pet.messages.coldCare')
     if (!content) return false
     lastWeatherAtRef.current = Date.now()
     showMessage(content, 'happy', 7)
@@ -266,12 +269,16 @@ export default function usePetCompanion(config: DesktopPetConfig) {
   ])
 
   useEffect(() => {
-    const onFocusChange = () => void checkFocus()
-    const focusTick = window.setInterval(() => void checkFocus(), 5000)
-    window.addEventListener(PET_FOCUS_TIMER_EVENT, onFocusChange)
+    const onVisible = () => void checkFocus()
+    const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'local' && (changes[PET_FOCUS_TIMER_KEY] || changes[PET_FOCUS_COMPLETION_KEY])) onVisible()
+    }
+    onVisible()
+    chrome.storage.onChanged.addListener(onChanged)
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
-      window.clearInterval(focusTick)
-      window.removeEventListener(PET_FOCUS_TIMER_EVENT, onFocusChange)
+      chrome.storage.onChanged.removeListener(onChanged)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [checkFocus])
 

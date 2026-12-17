@@ -12,7 +12,7 @@ import petImage from '@/assets/images/pet/capybara-lulu.png'
 import desktopPetService, { defaultDesktopPetConfig } from './services/desktopPet'
 import type { DesktopPetConfig } from './types/desktopPet'
 import styles from './desktopPetSettings.module.less'
-import petFocusTimerService, { PET_FOCUS_TIMER_EVENT } from './services/petFocusTimer'
+import petFocusTimerService, { PET_FOCUS_TIMER_KEY } from './services/petFocusTimer'
 import type { DesktopPetFocusTimer } from './types/desktopPet'
 
 const DesktopPetSettings: React.FC = () => {
@@ -30,10 +30,13 @@ const DesktopPetSettings: React.FC = () => {
     const load = () => void petFocusTimerService.get().then(setFocusTimer)
     load()
     const tick = window.setInterval(() => setNow(Date.now()), 1000)
-    window.addEventListener(PET_FOCUS_TIMER_EVENT, load)
+    const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'local' && changes[PET_FOCUS_TIMER_KEY]) load()
+    }
+    chrome.storage.onChanged.addListener(onChanged)
     return () => {
       window.clearInterval(tick)
-      window.removeEventListener(PET_FOCUS_TIMER_EVENT, load)
+      chrome.storage.onChanged.removeListener(onChanged)
     }
   }, [])
 

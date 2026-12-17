@@ -123,7 +123,6 @@
   cursor: pointer;
   position: relative;
   user-select: none;
-  transform-origin: center;
 
   &:hover {
     .iconWrapper {
@@ -132,7 +131,7 @@
     }
 
     .appName {
-      transform: translateY(-2px);
+      color: rgba(255, 255, 255, 0.96);
       text-shadow: 0 4px 10px rgba(0, 0, 0, 0.24);
     }
   }
@@ -172,8 +171,8 @@
     height: 72px;
     border-radius: 16px;
     background: var(--dt-app-icon-bg);
-    backdrop-filter: blur(10px);
     overflow: visible;
+    isolation: isolate;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -182,7 +181,6 @@
       box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1),
       transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
     position: relative;
-    will-change: transform, box-shadow;
 
     .iconEmoji {
       width: 100%;
@@ -261,9 +259,8 @@
     text-overflow: ellipsis;
     text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
     transition:
-      transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      color 0.2s ease,
       text-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-    will-change: transform;
   }
 }
 
@@ -384,7 +381,7 @@
   }
 
   &:hover {
-    z-index: 5;
+    z-index: 3;
   }
 
   &.widgetDropOver {

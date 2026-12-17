@@ -1,7 +1,7 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect } from 'react'
 import { useNotification } from '@/common/ui'
 import deepTabNotificationService from './services/deepTabNotification'
-import type { DeepTabRemoteNotification } from './services/deepTabNotification'
+import notificationService from './services/notification'
 
 const pollInterval = 60 * 1000
 const initialPollDelay = 3 * 1000
@@ -13,40 +13,42 @@ const clampDuration = (seconds?: number) => {
 
 const RemoteNotificationBridge: React.FC = () => {
   const { showNotification } = useNotification()
-  const showingRef = useRef(false)
-
   useEffect(() => {
     let disposed = false
     let firstTimer: number | undefined
     let timer: number | undefined
 
-    const showList = async (list: DeepTabRemoteNotification[]) => {
-      if (!list.length) return
-      showingRef.current = true
-      const displayedItems: DeepTabRemoteNotification[] = []
-
-      list.forEach((item, index) => {
-        window.setTimeout(() => {
-          if (disposed) return
-          showNotification(item.type || 'info', item.title, item.content, {
-            actionText: item.actionText,
-            actionUrl: item.actionUrl,
-            duration: clampDuration(item.durationSeconds)
-          })
-          displayedItems.push(item)
-          if (displayedItems.length === list.length) {
-            void deepTabNotificationService.markSeen(displayedItems)
-            showingRef.current = false
-          }
-        }, index * 350)
-      })
-    }
-
     const load = async () => {
-      if (showingRef.current) return
+      if (document.hidden || disposed) return
       try {
-        const list = await deepTabNotificationService.getUnseenNotifications()
-        await showList(list)
+        await navigator.locks.request(
+          'deepTab.announcements',
+          { ifAvailable: true },
+          async (lock) => {
+            if (
+              !lock ||
+              (await notificationService.getNotificationSettings()).enableAnnouncements === false
+            )
+              return
+            const list = await deepTabNotificationService.getUnseenNotifications()
+            for (const item of list) {
+              if (
+                disposed ||
+                document.hidden ||
+                (await notificationService.getNotificationSettings()).enableAnnouncements === false
+              )
+                return
+              showNotification(item.type || 'info', item.title, item.content, {
+                actionText: item.actionText,
+                actionUrl: item.actionUrl,
+                duration: clampDuration(item.durationSeconds)
+              })
+              await deepTabNotificationService.markSeen([item])
+              if (list.length > 1)
+                await new Promise<void>((resolve) => window.setTimeout(resolve, 350))
+            }
+          }
+        )
       } catch (error) {
         console.warn('获取 DeepTab 后台通知失败:', error)
       }
@@ -56,9 +58,19 @@ const RemoteNotificationBridge: React.FC = () => {
       void load()
     }, initialPollDelay)
     timer = window.setInterval(load, pollInterval)
+    const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (
+        area === 'local' &&
+        changes.notificationSettings?.oldValue?.enableAnnouncements === false &&
+        changes.notificationSettings.newValue?.enableAnnouncements !== false
+      )
+        void load()
+    }
+    chrome.storage.onChanged.addListener(onChanged)
 
     return () => {
       disposed = true
+      chrome.storage.onChanged.removeListener(onChanged)
       if (firstTimer) {
         window.clearTimeout(firstTimer)
       }

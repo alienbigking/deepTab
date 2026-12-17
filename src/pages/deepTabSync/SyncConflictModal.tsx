@@ -8,6 +8,7 @@ import {
 import { modalMaskStyle, modalMaskTransitionName } from '@/common/modalMotion'
 import styles from './syncPresentation.module.less'
 import { useTranslation } from 'react-i18next'
+import { isHttpError } from '@/utils/http'
 
 const SyncConflictModal: React.FC = () => {
   const { message } = App.useApp()
@@ -39,7 +40,7 @@ const SyncConflictModal: React.FC = () => {
     setResolving(mode)
     try {
       if (mode === 'local') {
-        await deepTabSyncService.uploadLocalToCloud()
+        await deepTabSyncService.uploadLocalToCloud(conflict.cloud)
       } else if (mode === 'merge') {
         await deepTabSyncService.mergeWithCloud(conflict.cloud)
       } else {
@@ -50,6 +51,14 @@ const SyncConflictModal: React.FC = () => {
       setConflict(null)
       if (mode !== 'local') window.location.reload()
     } catch (error) {
+      if (isHttpError(error) && error.code === 409) {
+        const cloud = await deepTabSyncService.getCloudSync().catch(() => null)
+        if (cloud) {
+          const next = { ...conflict, cloud, detectedAt: Date.now() }
+          await chrome.storage.local.set({ [DEEP_TAB_SYNC_CONFLICT_KEY]: next })
+          setConflict(next)
+        }
+      }
       console.error('处理同步冲突失败:', error)
       message.error(t('sync.failed'))
     } finally {

@@ -47,14 +47,41 @@ const selectCountryLanguage = (countryCode: string): AppLanguage => {
   return candidates.includes(browserLanguage) ? browserLanguage : candidates[0]
 }
 
-const readCachedDetection = async (): Promise<AppLanguage | null> => {
+const readCachedDetection = async (): Promise<LanguageDetectionCache | null> => {
   try {
     const storage = await chrome.storage.local.get([LANGUAGE_DETECTION_KEY])
     const cached = storage[LANGUAGE_DETECTION_KEY] as LanguageDetectionCache | undefined
     if (!cached || Date.now() - cached.detectedAt > DETECTION_TTL) return null
-    return normalizeLanguage(cached.language)
+    return { ...cached, language: normalizeLanguage(cached.language) }
   } catch {
     return null
+  }
+}
+
+export const getCachedCountryCode = async (): Promise<string | null> => {
+  const cached = await readCachedDetection()
+  return cached?.countryCode || null
+}
+
+export const detectCountryCodeByIp = async (): Promise<string | null> => {
+  const cached = await readCachedDetection()
+  if (cached) return cached.countryCode
+
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), 4000)
+  try {
+    const response = await fetch(IP_LOCATION_URL, { signal: controller.signal })
+    if (!response.ok) throw new Error(`IP location detection failed: ${response.status}`)
+    const data = (await response.json()) as { countryCode?: string }
+    const countryCode = String(data.countryCode || '').trim().toUpperCase()
+    if (!countryCode) return null
+    await saveDetection({ countryCode, language: selectCountryLanguage(countryCode), detectedAt: Date.now() })
+    return countryCode
+  } catch (error) {
+    console.warn('IP country detection unavailable:', error)
+    return null
+  } finally {
+    window.clearTimeout(timer)
   }
 }
 
@@ -68,7 +95,7 @@ const saveDetection = async (cache: LanguageDetectionCache) => {
 
 export const detectLanguageByIp = async (): Promise<AppLanguage> => {
   const cached = await readCachedDetection()
-  if (cached) return cached
+  if (cached) return cached.language
 
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), 4000)

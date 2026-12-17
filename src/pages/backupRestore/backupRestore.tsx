@@ -1,22 +1,22 @@
-import React, { useRef } from 'react'
-import { App, Button, Card } from 'antd'
+import React, { useRef, useState } from 'react'
+import { App, Button, Card, Modal } from 'antd'
 import styles from './backupRestore.module.less'
 import appGridService from '@/pages/appGrid/services/appGrid'
 import useAppGridStore from '@/pages/appGrid/stores/appGrid'
 import deepTabSyncService from '@/pages/deepTabSync/services/deepTabSync'
-import type { AppNode, IconSettings } from '@/pages/appGrid/types/appGrid'
-import type { IWallpaperConfig } from '@/pages/wallpaper/types/wallpaper'
+import type { AppNode } from '@/pages/appGrid/types/appGrid'
+import type { DeepTabSyncPayload } from '@/pages/deepTabSync/types/deepTabSync'
+import requestDeepTabAutoSync from '@/pages/deepTabSync/services/autoSync'
+import syncStyles from '@/pages/deepTabSync/syncPresentation.module.less'
 import { useTranslation } from 'react-i18next'
 
 interface BackupPayload {
-  version: number
+  version: 3
   exportedAt: string
-  apps: AppNode[]
-  iconSettings: IconSettings
-  wallpaperConfig?: IWallpaperConfig | null
+  settings: DeepTabSyncPayload
 }
 
-const MAX_BACKUP_FILE_SIZE = 2 * 1024 * 1024
+const MAX_BACKUP_FILE_SIZE = 64 * 1024 * 1024
 const MAX_APP_COUNT = 500
 const MAX_FOLDER_CHILDREN = 50
 
@@ -89,15 +89,138 @@ const normalizeBackupApps = (rawApps: unknown[]): AppNode[] => {
   const apps = rawApps.map((app, index) => normalizeBackupItem(app, index))
   const ids = new Set<string>()
   apps.forEach((node) => {
-    const nodeIds = [node.id, ...(node.type === 'folder' ? node.children.map((item) => item.id) : [])]
+    const nodeIds = [
+      node.id,
+      ...(node.type === 'folder' ? node.children.map((item) => item.id) : [])
+    ]
     nodeIds.forEach((id) => {
       if (ids.has(id)) throw new Error('备份中包含重复的应用 ID')
       ids.add(id)
     })
   })
-  return apps
-    .sort((a, b) => a.order - b.order)
-    .map((app, index) => ({ ...app, order: index }))
+  return apps.sort((a, b) => a.order - b.order).map((app, index) => ({ ...app, order: index }))
+}
+
+const backupSections = {
+  appGridData: 'profile.homeIcons',
+  appGridIconSettings: 'sidebar.iconControl',
+  appCategories: 'profile.categories',
+  wallpaperConfig: 'sidebar.wallpaper',
+  themeConfig: 'sidebar.theme',
+  generalSettings: 'sidebar.general',
+  searchEngineConfig: 'sidebar.searchEngine',
+  searchSettings: 'general.search',
+  widgetConfig: 'addApp.widgets',
+  todoList: 'todo.title',
+  bottomBarPins: 'general.bottomBar',
+  notificationSettings: 'sidebar.notification',
+  appSettings: 'common.settings',
+  desktopPetConfig: 'pet.title'
+} satisfies Record<keyof DeepTabSyncPayload, string>
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const parseBackup = (data: unknown): DeepTabSyncPayload => {
+  if (!isObject(data)) throw new Error('Invalid backup')
+  const raw =
+    data.version === 3
+      ? data.settings
+      : data.version === 2
+        ? {
+            appGridData: data.apps,
+            appGridIconSettings: data.iconSettings,
+            wallpaperConfig: data.wallpaperConfig ?? undefined
+          }
+        : undefined
+  if (!isObject(raw)) throw new Error('Unsupported backup version')
+
+  const settings = Object.fromEntries(
+    Object.keys(backupSections)
+      .filter((key) => raw[key] !== undefined)
+      .map((key) => [key, raw[key]])
+  ) as DeepTabSyncPayload
+  const listKeys = ['appGridData', 'appCategories', 'todoList'] as const
+  for (const [key, value] of Object.entries(settings)) {
+    if (listKeys.some((listKey) => listKey === key)) {
+      if (!Array.isArray(value)) throw new Error('Invalid backup list')
+    } else if (!isObject(value)) {
+      throw new Error('Invalid backup setting')
+    }
+  }
+  if (!Object.keys(settings).length) throw new Error('Empty backup')
+
+  if (settings.appGridData) settings.appGridData = normalizeBackupApps(settings.appGridData)
+  if (
+    settings.appCategories?.some(
+      (item) =>
+        !isObject(item) ||
+        typeof item.id !== 'string' ||
+        typeof item.name !== 'string' ||
+        !Number.isFinite(item.order)
+    )
+  )
+    throw new Error('Invalid categories')
+  if (
+    settings.todoList?.some(
+      (item) =>
+        !isObject(item) ||
+        typeof item.id !== 'string' ||
+        typeof item.text !== 'string' ||
+        typeof item.completed !== 'boolean'
+    )
+  )
+    throw new Error('Invalid tasks')
+  if (
+    settings.bottomBarPins &&
+    (!Array.isArray(settings.bottomBarPins.pinnedAppIds) ||
+      settings.bottomBarPins.pinnedAppIds.some((id) => typeof id !== 'string'))
+  )
+    throw new Error('Invalid Dock pins')
+  if (
+    settings.generalSettings &&
+    (!isObject(settings.generalSettings.search) ||
+      !isObject(settings.generalSettings.other) ||
+      !isObject(settings.generalSettings.controlBar))
+  )
+    throw new Error('Invalid general settings')
+  if (
+    settings.searchEngineConfig &&
+    (!Array.isArray(settings.searchEngineConfig.customEngines) ||
+      settings.searchEngineConfig.customEngines.some(
+        (engine) =>
+          !isObject(engine) ||
+          typeof engine.id !== 'string' ||
+          typeof engine.name !== 'string' ||
+          typeof engine.url !== 'string' ||
+          !/^https?:\/\//i.test(engine.url)
+      ))
+  )
+    throw new Error('Invalid search engines')
+  if (
+    settings.widgetConfig?.hotSearchHiddenPlatforms !== undefined &&
+    (!Array.isArray(settings.widgetConfig.hotSearchHiddenPlatforms) ||
+      settings.widgetConfig.hotSearchHiddenPlatforms.some((key) => typeof key !== 'string'))
+  )
+    throw new Error('Invalid trending settings')
+  if (settings.wallpaperConfig) {
+    const wallpaper = settings.wallpaperConfig.currentWallpaper
+    if (!isObject(wallpaper)) throw new Error('Invalid wallpaper')
+    if (wallpaper.type === 'image' || wallpaper.type === 'dynamic') {
+      const source = wallpaper.type === 'image' ? wallpaper.url : wallpaper.videoUrl
+      for (const url of [source, wallpaper.thumbnail]) {
+        if (typeof url !== 'string' || !/^https?:\/\//i.test(url))
+          throw new Error('Invalid wallpaper URL')
+        normalizeUrl(url)
+      }
+    } else if (
+      wallpaper.type !== 'gradient' ||
+      typeof wallpaper.gradient !== 'string' ||
+      /url\s*\(/i.test(wallpaper.gradient)
+    )
+      throw new Error('Invalid wallpaper')
+  }
+  return settings
 }
 
 const BackupRestore: React.FC = () => {
@@ -105,6 +228,8 @@ const BackupRestore: React.FC = () => {
   const { apps, setApps, iconSettings, setIconSettings } = useAppGridStore()
   const { message } = App.useApp()
   const { t } = useTranslation()
+  const [preview, setPreview] = useState<DeepTabSyncPayload | null>(null)
+  const [restoring, setRestoring] = useState(false)
 
   const handleQuickBackup = async () => {
     console.log('正在备份')
@@ -141,7 +266,12 @@ const BackupRestore: React.FC = () => {
       message.success(t('sync.synced'))
     } catch (error: any) {
       console.error('云端同步失败:', error)
-      message.error(error?.message || t('backup.cloudUploadFailed', { defaultValue: 'Cloud upload failed. Sign in and check the service.' }))
+      message.error(
+        error?.message ||
+          t('backup.cloudUploadFailed', {
+            defaultValue: 'Cloud upload failed. Sign in and check the service.'
+          })
+      )
     }
   }
 
@@ -162,20 +292,21 @@ const BackupRestore: React.FC = () => {
       message.success(t('backup.cloudRestored', { defaultValue: 'Restored from cloud' }))
     } catch (error: any) {
       console.error('云端恢复失败:', error)
-      message.error(error?.message || t('backup.cloudDownloadFailed', { defaultValue: 'Cloud restore failed. Sign in and check the service.' }))
+      message.error(
+        error?.message ||
+          t('backup.cloudDownloadFailed', {
+            defaultValue: 'Cloud restore failed. Sign in and check the service.'
+          })
+      )
     }
   }
 
   const handleExport = async () => {
     try {
-      const apps = await appGridService.getList()
-      const storage = await chrome.storage.local.get(['wallpaperConfig'])
       const payload: BackupPayload = {
-        version: 2,
+        version: 3,
         exportedAt: new Date().toISOString(),
-        apps,
-        iconSettings,
-        wallpaperConfig: (storage.wallpaperConfig as IWallpaperConfig) || null
+        settings: await deepTabSyncService.collectLocalPayload()
       }
 
       const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -205,81 +336,108 @@ const BackupRestore: React.FC = () => {
 
     try {
       if (file.size > MAX_BACKUP_FILE_SIZE) {
-        throw new Error('备份文件不能超过 2MB')
+        throw new Error('Backup exceeds the file size limit')
       }
       const text = await file.text()
-      const data = JSON.parse(text) as Partial<BackupPayload>
-
-      if (!data || !Array.isArray(data.apps)) {
-        throw new Error('invalid backup file')
-      }
-
-      const normalizedApps = normalizeBackupApps(data.apps)
-
-      await appGridService.saveAll(normalizedApps)
-      setApps(normalizedApps)
-
-      if (data.iconSettings) {
-        await appGridService.saveIconSettings(data.iconSettings)
-        setIconSettings(data.iconSettings)
-      }
-
-      if (data.wallpaperConfig) {
-        const wc = data.wallpaperConfig as IWallpaperConfig
-        const t = wc.currentWallpaper?.type
-        if (t === 'gradient' || t === 'image' || t === 'dynamic') {
-          await chrome.storage.local.set({ wallpaperConfig: wc })
-        }
-      }
-
-      message.success(t('backup.imported', { defaultValue: `Imported ${normalizedApps.length} apps` }))
-    } catch (error: any) {
+      setPreview(parseBackup(JSON.parse(text)))
+    } catch (error) {
       console.error('导入失败:', error)
-      message.error(error?.message || t('backup.importFailed', { defaultValue: 'Import failed. The file format is invalid.' }))
+      message.error(
+        t('backup.importFailed', { defaultValue: 'Import failed. The file format is invalid.' })
+      )
     } finally {
       event.target.value = ''
     }
   }
 
+  const restoreBackup = async () => {
+    if (!preview || restoring) return
+    setRestoring(true)
+    try {
+      await deepTabSyncService.applyPayloadToLocal(preview)
+      await requestDeepTabAutoSync('backupRestore')
+      window.location.reload()
+    } catch (error) {
+      console.error('恢复备份失败:', error)
+      message.error(t('backup.importFailed'))
+      setRestoring(false)
+    }
+  }
+
   return (
     <div className={styles.container}>
-              <Card title={t('backup.title', { defaultValue: 'Backup & Restore' })} className='dtSettingsCard' variant='borderless'>
+      <Card
+        title={t('backup.title', { defaultValue: 'Backup & Restore' })}
+        className='dtSettingsCard'
+        variant='borderless'
+      >
         <div className={styles.content}>
           <div className={styles.header}>
-            <p className={styles.subTitle}>{t('backup.subtitle', { defaultValue: 'Back up your personalized settings to sync or restore them across devices.' })}</p>
+            <p className={styles.subTitle}>
+              {t('backup.subtitle', {
+                defaultValue:
+                  'Back up your personalized settings to sync or restore them across devices.'
+              })}
+            </p>
           </div>
 
           <div className={styles.sections}>
             <div className={styles.section}>
-              <div className={styles.sectionTitle}>{t('backup.localTitle', { defaultValue: 'Local data' })}</div>
-              <div className={styles.sectionDesc}>{t('backup.localDescription', { defaultValue: 'Save the current settings to browser storage manually.' })}</div>
+              <div className={styles.sectionTitle}>
+                {t('backup.localTitle', { defaultValue: 'Local data' })}
+              </div>
+              <div className={styles.sectionDesc}>
+                {t('backup.localDescription', {
+                  defaultValue: 'Save the current settings to browser storage manually.'
+                })}
+              </div>
               <div className={styles.actions}>
                 <Button type='primary' onClick={handleQuickBackup}>
                   {t('backup.backupNow', { defaultValue: 'Back up now' })}
                 </Button>
-                <Button onClick={handleSyncLocal}>{t('backup.loadLocal', { defaultValue: 'Load from local' })}</Button>
+                <Button onClick={handleSyncLocal}>
+                  {t('backup.loadLocal', { defaultValue: 'Load from local' })}
+                </Button>
               </div>
             </div>
 
             <div className={styles.section}>
-              <div className={styles.sectionTitle}>{t('backup.cloudTitle', { defaultValue: 'Cloud sync' })}</div>
-              <div className={styles.sectionDesc}>{t('backup.cloudDescription', { defaultValue: 'Sign in to sync the current settings to the service or restore them to this device.' })}</div>
+              <div className={styles.sectionTitle}>
+                {t('backup.cloudTitle', { defaultValue: 'Cloud sync' })}
+              </div>
+              <div className={styles.sectionDesc}>
+                {t('backup.cloudDescription', {
+                  defaultValue:
+                    'Sign in to sync the current settings to the service or restore them to this device.'
+                })}
+              </div>
               <div className={styles.actions}>
                 <Button type='primary' onClick={handleUploadCloud}>
                   {t('backup.uploadCloud', { defaultValue: 'Upload to cloud' })}
                 </Button>
-                <Button onClick={handleDownloadCloud}>{t('backup.restoreCloud', { defaultValue: 'Restore from cloud' })}</Button>
+                <Button onClick={handleDownloadCloud}>
+                  {t('backup.restoreCloud', { defaultValue: 'Restore from cloud' })}
+                </Button>
               </div>
             </div>
 
             <div className={styles.section}>
-              <div className={styles.sectionTitle}>{t('backup.exportImport', { defaultValue: 'Export / Import' })}</div>
+              <div className={styles.sectionTitle}>
+                {t('backup.exportImport', { defaultValue: 'Export / Import' })}
+              </div>
               <div className={styles.sectionDesc}>
-                {t('backup.fileDescription', { defaultValue: 'Export a JSON backup file or restore the current settings from an existing backup.' })}
+                {t('backup.fileDescription', {
+                  defaultValue:
+                    'Export a JSON backup file or restore the current settings from an existing backup.'
+                })}
               </div>
               <div className={styles.actions}>
-                <Button onClick={handleExport}>{t('backup.exportLocal', { defaultValue: 'Export local data' })}</Button>
-                <Button onClick={triggerImport}>{t('backup.importData', { defaultValue: 'Import backup data' })}</Button>
+                <Button onClick={handleExport}>
+                  {t('backup.exportLocal', { defaultValue: 'Export local data' })}
+                </Button>
+                <Button onClick={triggerImport}>
+                  {t('backup.importData', { defaultValue: 'Import backup data' })}
+                </Button>
               </div>
             </div>
           </div>
@@ -293,6 +451,32 @@ const BackupRestore: React.FC = () => {
           />
         </div>
       </Card>
+      <Modal
+        open={Boolean(preview)}
+        title={t('backup.previewTitle')}
+        rootClassName={syncStyles.modalRoot}
+        className={syncStyles.modal}
+        transitionName=''
+        centered
+        confirmLoading={restoring}
+        closable={!restoring}
+        maskClosable={!restoring}
+        keyboard={!restoring}
+        cancelText={t('common.cancel')}
+        cancelButtonProps={{ disabled: restoring }}
+        okText={t('backup.confirmRestore')}
+        onCancel={() => setPreview(null)}
+        onOk={() => void restoreBackup()}
+      >
+        <p>{t('backup.previewDescription')}</p>
+        <ul>
+          {Object.entries(backupSections)
+            .filter(([key]) => preview && Object.hasOwn(preview, key))
+            .map(([key, label]) => (
+              <li key={key}>{t(label)}</li>
+            ))}
+        </ul>
+      </Modal>
     </div>
   )
 }

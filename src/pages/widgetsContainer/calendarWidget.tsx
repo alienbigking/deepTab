@@ -9,6 +9,7 @@ import styles from './widgets.module.less'
 import DayJS from 'dayjs'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
+import { detectCountryCodeByIp } from '@/i18n/locationLanguage'
 
 interface ICalendarDay {
   key: string
@@ -191,7 +192,11 @@ const getFestivalInfo = (date: DayJS.Dayjs, t: TFunction, showChineseCalendar: b
 const CalendarWidget: React.FC = () => {
   const { t, i18n } = useTranslation()
   const locale = i18n.resolvedLanguage || i18n.language || 'en'
-  const showChineseCalendar = locale === 'zh-CN'
+  const [countryCode, setCountryCode] = useState<string | null>(null)
+  const [countryResolved, setCountryResolved] = useState(false)
+  const showChineseCalendar = countryResolved
+    ? ['CN', 'TW', 'HK', 'MO'].includes(countryCode || '')
+    : locale === 'zh-CN'
   const formatDate = (date: DayJS.Dayjs, includeDay = true) =>
     new Intl.DateTimeFormat(locale, {
       year: 'numeric',
@@ -208,6 +213,18 @@ const CalendarWidget: React.FC = () => {
   const [open, setOpen] = useState(false)
   const today = DayJS()
   const [viewMonth, setViewMonth] = useState(() => today.startOf('month'))
+
+  React.useEffect(() => {
+    let active = true
+    void detectCountryCodeByIp().then((code) => {
+      if (!active) return
+      setCountryCode(code)
+      setCountryResolved(Boolean(code))
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const yearOptions = useMemo(
     () =>

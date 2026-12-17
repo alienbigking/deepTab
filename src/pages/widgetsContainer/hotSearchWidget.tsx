@@ -354,7 +354,12 @@ const HotSearchWidget: React.FC = () => {
         style={{ '--dt-hot-platform-color': activePlatform.color } as React.CSSProperties}
         onClick={handleOpenModal}
       >
-        <Spin spinning={loading && !data}>
+        <div className={styles.widgetContentShell}>
+          {loading && !data && (
+            <div className={styles.widgetLoadingOverlay} aria-label={t('common.loading')}>
+              <Spin />
+            </div>
+          )}
           <div className={styles.hotSearchCompact}>
             <div className={styles.hotSearchCompactHeader}>
               <button
@@ -404,16 +409,20 @@ const HotSearchWidget: React.FC = () => {
               </button>
             </div>
             <div className={styles.hotSearchCompactList}>
-              {compactItems.map((item, index) => (
+              {compactItems.length ? compactItems.map((item, index) => (
                 <div key={`${activePlatform.key}_${item.id}`} className={styles.hotSearchCompactItem}>
                   <span>{normalizedCompactPage * compactPageSize + index + 1}</span>
                   <strong>{item.title}</strong>
                   <em>{item.hot}</em>
                 </div>
-              ))}
+              )) : (
+                <div className={styles.hotSearchEmpty}>
+                  {loading ? t('hotSearch.loading', { defaultValue: 'Loading hot search...' }) : t('hotSearch.empty', { defaultValue: 'No hot search data for this platform. Try refreshing later.' })}
+                </div>
+              )}
             </div>
           </div>
-        </Spin>
+        </div>
       </Card>
 
       <Modal

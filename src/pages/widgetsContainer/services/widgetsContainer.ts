@@ -119,167 +119,19 @@ const formatHour = (time: string) => {
 }
 
 const fallbackWeather = (city: string): IWeatherData => ({
-  temperature: 20,
-  apparentTemperature: 21,
-  condition: 'clear',
-  weatherCode: 0,
-  icon: '☀️',
+  unavailable: true,
+  temperature: 0,
+  condition: '',
+  icon: '',
   city,
-  updatedAt: new Date().toISOString(),
-  humidity: 48,
-  windSpeed: 8,
-  windDirection: 90,
-  pressure: 1012,
-  precipitation: 0,
-  precipitationProbability: 10,
-  cloudCover: 20,
-  uvIndex: 4,
-  sunrise: '06:12',
-  sunset: '18:42',
-  hourly: [
-    { time: 'now', icon: '☀️', temperature: 20, precipitationProbability: 10 },
-    { time: '+1h', icon: '🌤️', temperature: 21, precipitationProbability: 12 },
-    { time: '+2h', icon: '🌤️', temperature: 22, precipitationProbability: 8 },
-    { time: '+3h', icon: '☁️', temperature: 21, precipitationProbability: 15 },
-    { time: '+4h', icon: '☁️', temperature: 20, precipitationProbability: 18 },
-    { time: '+5h', icon: '🌧️', temperature: 19, precipitationProbability: 36 }
-  ],
-  forecast: [
-    { day: new Date().toISOString(), icon: '☀️', condition: 'clear', weatherCode: 0, temperature: 24, minTemperature: 16, precipitationProbability: 10 },
-    { day: new Date(Date.now() + 86400000).toISOString(), icon: '🌤️', condition: 'partlyCloudy', weatherCode: 1, temperature: 25, minTemperature: 17, precipitationProbability: 12 },
-    { day: new Date(Date.now() + 172800000).toISOString(), icon: '🌧️', condition: 'rain', weatherCode: 61, temperature: 21, minTemperature: 15, precipitationProbability: 62 },
-    { day: new Date(Date.now() + 259200000).toISOString(), icon: '☁️', condition: 'overcast', weatherCode: 3, temperature: 22, minTemperature: 14, precipitationProbability: 30 },
-    { day: new Date(Date.now() + 345600000).toISOString(), icon: '☀️', condition: 'clear', weatherCode: 0, temperature: 26, minTemperature: 17, precipitationProbability: 8 }
-  ]
+  forecast: []
 })
-
-const fallbackHotSearchTitles: Record<string, string[]> = {
-  baidu: [
-    '习近平同塞尔维亚总统举行会谈',
-    '中方强烈谴责巴基斯坦恐怖袭击事件',
-    '1瓶康师傅水蜜桃仅含0.01克水蜜桃汁',
-    '多地迎来强降雨 自驾出行需谨慎',
-    '印度已经热到近50°C了'
-  ],
-  weibo: [
-    '电影节红毯造型出圈',
-    '高考前最后一周如何调整状态',
-    '端午假期出游订单增长',
-    '新剧开播热度破万',
-    '网友晒夏日第一杯冰饮'
-  ],
-  zhihu: [
-    '如何评价今年旗舰手机影像表现',
-    '长期坚持运动的人有哪些变化',
-    '职场新人如何建立边界感',
-    '为什么雨后空气闻起来很清新',
-    '有哪些效率工具值得推荐'
-  ],
-  weixin: [
-    '这份防汛避险指南请收好',
-    '夏季饮食这些误区要避开',
-    '一文看懂医保新变化',
-    '孩子近视防控怎么做',
-    '夜间开车安全提醒'
-  ],
-  bilibili: [
-    '年度动画名场面盘点',
-    '这台复古电脑还能开机吗',
-    '三分钟看懂最新发布会',
-    '独立游戏试玩体验',
-    '城市夜景延时摄影'
-  ],
-  thepaper: [
-    '多地发布强对流天气预警',
-    '博物馆夜场预约火热',
-    '新一轮消费券即将发放',
-    '高校毕业季活动开启',
-    '城市更新项目有新进展'
-  ],
-  douyin: [
-    '夏日穿搭挑战',
-    '毕业季合照模板',
-    '一分钟学会凉面做法',
-    '旅行转场视频火了',
-    '萌宠听到名字的反应'
-  ],
-  toutiao: [
-    '全国多地气温继续攀升',
-    '端午假期铁路客流预测发布',
-    '新能源车补能体验升级',
-    '社区食堂受到年轻人欢迎',
-    '这些防晒误区你中招了吗'
-  ],
-  sspai: [
-    '我的桌面效率改造清单',
-    '适合夏天的轻量装备',
-    '如何搭建个人知识库',
-    '近期值得尝试的独立应用',
-    '一周高效工作流分享'
-  ],
-  csdn: [
-    '前端工程化最佳实践总结',
-    '大模型应用开发踩坑记录',
-    'TypeScript 类型体操入门',
-    '数据库索引优化案例',
-    '云原生部署清单'
-  ]
-}
-
-const fallbackHotSearchMore = [
-  '多地发布最新出行提醒',
-  '年轻人开始重新爱上夜校',
-  '这个夏天哪些城市最受欢迎',
-  'AI 工具正在改变内容创作',
-  '专家提醒高温天注意补水',
-  '毕业生租房避坑指南',
-  '新能源充电桩覆盖持续提升',
-  '周末短途游热度上升',
-  '国产游戏新作口碑走高',
-  '办公室久坐如何缓解疲劳',
-  '社区便民服务有了新变化',
-  '多所高校开放暑期预约参观',
-  '运动手表健康功能怎么选',
-  '家庭收纳改造经验分享',
-  '城市骑行路线受到关注'
-]
-
-const platformFallbackMore: Record<string, string[]> = {
-  baidu: fallbackHotSearchMore,
-  weibo: fallbackHotSearchMore.map((title) => `微博热议：${title}`),
-  zhihu: fallbackHotSearchMore.map((title) => `如何看待${title}`),
-  weixin: fallbackHotSearchMore.map((title) => `公众号热文：${title}`),
-  bilibili: fallbackHotSearchMore.map((title) => `B站热门：${title}`),
-  thepaper: fallbackHotSearchMore.map((title) => `澎湃关注：${title}`),
-  douyin: fallbackHotSearchMore.map((title) => `抖音热榜：${title}`),
-  toutiao: fallbackHotSearchMore.map((title) => `头条热议：${title}`),
-  sspai: fallbackHotSearchMore.map((title) => `少数派精选：${title}`),
-  csdn: fallbackHotSearchMore.map((title) => `开发者热议：${title}`)
-}
-
-const hotSearchFallbackTitles = (platform: IHotSearchPlatform) =>
-  [
-    ...(fallbackHotSearchTitles[platform.key] || fallbackHotSearchTitles.baidu),
-    ...(platformFallbackMore[platform.key] || fallbackHotSearchMore)
-  ]
-    .slice(0, 15)
 
 const hotSearchUrl = (title: string) => `https://www.baidu.com/s?wd=${encodeURIComponent(title)}`
 
-const fallbackHotSearch = (platform: IHotSearchPlatform): IHotSearchData => ({
-  platform,
-  updatedAt: new Date().toISOString(),
-  items: hotSearchFallbackTitles(platform).map((title, index) => ({
-    id: `${platform.key}_fallback_${index}`,
-    title,
-    hot: `${(790.49 - index * 9.31).toFixed(2)}万`,
-    url: hotSearchUrl(title)
-  }))
-})
-
 const emptyHotSearch = (platform: IHotSearchPlatform): IHotSearchData => ({
   platform,
-  updatedAt: new Date().toISOString(),
+  unavailable: true,
   items: []
 })
 
@@ -462,7 +314,7 @@ export default {
       }
     }
 
-    return fallbackHotSearch(platform)
+    return emptyHotSearch(platform)
   },
 
   async getWeather(city: string): Promise<IWeatherData> {

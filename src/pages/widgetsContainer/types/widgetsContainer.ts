@@ -4,6 +4,7 @@
 
 // 天气数据
 interface IWeatherData {
+  unavailable?: boolean
   temperature: number
   apparentTemperature?: number
   condition: string
@@ -102,8 +103,9 @@ interface IHotSearchItem {
 }
 
 interface IHotSearchData {
+  unavailable?: boolean
   platform: IHotSearchPlatform
-  updatedAt: string
+  updatedAt?: string
   items: IHotSearchItem[]
 }
 

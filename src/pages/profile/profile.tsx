@@ -4,6 +4,7 @@ import { App, Avatar, Button, Card, Descriptions, Tag } from 'antd'
 import { LoginOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons'
 import AuthModal from '@/pages/auth/authModal'
 import useAuthStore from '@/pages/auth/stores/auth'
+import useThemeStore from '@/pages/theme/stores/theme'
 import styles from './profile.module.less'
 import { useTranslation } from 'react-i18next'
 
@@ -12,6 +13,7 @@ const Profile: React.FC = () => {
   const { t } = useTranslation()
   const getDisplayValue = (value?: string) => value || t('profile.notSet', { defaultValue: 'Not set' })
   const session = useAuthStore((s) => s.session)
+  const dataTheme = useThemeStore((s) => s.dataTheme)
   const initAuth = useAuthStore((s) => s.init)
   const logout = useAuthStore((s) => s.logout)
   const uploadAvatar = useAuthStore((s) => s.uploadAvatar)
@@ -60,7 +62,12 @@ const Profile: React.FC = () => {
           <div className={cn(styles.heroInfo)}>
             <div className={cn(styles.titleRow)}>
               <h2>{session ? displayName : t('sidebar.guest')}</h2>
-              <Tag color={session ? 'success' : 'default'}>{session ? t('sidebar.signedIn') : t('profile.guestMode', { defaultValue: 'Guest mode' })}</Tag>
+              <Tag
+                color={session ? 'success' : 'default'}
+                style={!session && dataTheme === 'default' ? { color: '#1f2937' } : undefined}
+              >
+                {session ? t('sidebar.signedIn') : t('profile.guestMode', { defaultValue: 'Guest mode' })}
+              </Tag>
             </div>
             <p>
               {session

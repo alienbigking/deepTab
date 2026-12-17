@@ -12,7 +12,7 @@
   border-radius: @widget-card-radius;
   border: none;
   box-shadow: var(--dt-widget-shadow);
-  transition: all 0.3s ease;
+  transition: transform 0.3s ease;
   backdrop-filter: blur(10px);
   overflow: hidden;
 
@@ -26,8 +26,8 @@
   }
 
   &:hover {
-    box-shadow: var(--dt-widget-shadow);
-    transform: translateY(-2px);
+    box-shadow: none;
+    transform: translateY(-1px);
 
     &::before {
       opacity: 1;
@@ -43,19 +43,28 @@
       padding: 16px;
     }
 
-    .ant-spin-nested-loading,
-    .ant-spin-container {
-      height: 100%;
-    }
   }
+}
+
+.widgetContentShell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.widgetLoadingOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
 }
 
 .calendarCard {
   background: rgba(244, 225, 233, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.42);
-  box-shadow:
-    0 12px 30px rgba(136, 45, 82, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.58);
+  border: none;
+  box-shadow: 0 12px 30px rgba(136, 45, 82, 0.12);
   backdrop-filter: blur(32px) saturate(150%);
   -webkit-backdrop-filter: blur(32px) saturate(150%);
 }
@@ -176,10 +185,8 @@
 
 .weatherCard {
   background: rgba(159, 229, 225, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.38);
-  box-shadow:
-    0 12px 30px rgba(0, 125, 128, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.52);
+  border: none;
+  box-shadow: 0 12px 30px rgba(0, 125, 128, 0.16);
   backdrop-filter: blur(32px) saturate(150%);
   -webkit-backdrop-filter: blur(32px) saturate(150%);
 }
@@ -374,11 +381,39 @@
       backdrop-filter: none;
       -webkit-backdrop-filter: none;
     }
+  }
 
-    .ant-modal-content {
-      transform: translate3d(0, 0, 0) !important;
-      backdrop-filter: blur(30px) saturate(180%);
-      -webkit-backdrop-filter: blur(30px) saturate(180%);
+  .widgetModal {
+    :global(.ant-modal-content) {
+      transform: none !important;
+      position: relative;
+      background: transparent !important;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      border: none !important;
+      box-shadow: none !important;
+      transition: none !important;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        border-radius: inherit;
+        background: rgba(0, 0, 0, 0.05);
+        backdrop-filter: blur(30px) saturate(180%);
+        -webkit-backdrop-filter: blur(30px) saturate(180%);
+        pointer-events: none;
+      }
+    }
+  }
+
+  :global {
+    .ant-modal-header,
+    .ant-modal-body,
+    .ant-modal-footer {
+      position: relative;
+      z-index: 1;
     }
   }
 }
@@ -1232,10 +1267,8 @@
 
 .todoCard {
   background: rgba(232, 222, 241, 0.58);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  box-shadow:
-    0 12px 30px rgba(79, 62, 151, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.54);
+  border: none;
+  box-shadow: 0 12px 30px rgba(79, 62, 151, 0.12);
   backdrop-filter: blur(32px) saturate(145%);
   -webkit-backdrop-filter: blur(32px) saturate(145%);
 
@@ -1359,7 +1392,7 @@
   border: none;
   text-align: center;
   font-size: 13px;
-  color: var(--dt-widget-text-3);
+  color: #362b5b;
 }
 
 .todoModalLayout {
@@ -1527,16 +1560,13 @@
   border-radius: @widget-card-radius;
   overflow: hidden;
   background: rgba(244, 229, 216, 0.58);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  box-shadow:
-    0 12px 30px rgba(31, 54, 75, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.54);
+  border: none;
+  box-shadow: 0 12px 30px rgba(31, 54, 75, 0.12);
   cursor: pointer;
+  isolation: isolate;
   backdrop-filter: blur(32px) saturate(145%);
   -webkit-backdrop-filter: blur(32px) saturate(145%);
-  transition:
-    box-shadow 0.3s ease,
-    transform 0.3s ease;
+  transition: transform 0.3s ease;
 
   &::before {
     content: '';
@@ -1557,10 +1587,8 @@
   }
 
   &:hover {
-    box-shadow:
-      0 14px 34px rgba(31, 54, 75, 0.15),
-      inset 0 1px 0 rgba(255, 255, 255, 0.58);
-    transform: translateY(-2px);
+    box-shadow: none;
+    transform: translateY(-1px);
 
     &::before {
       opacity: 1;
@@ -1576,10 +1604,6 @@
       padding: 16px 28px;
     }
 
-    .ant-spin-nested-loading,
-    .ant-spin-container {
-      height: 100%;
-    }
   }
 }
 
@@ -2075,10 +2099,8 @@
 
   .calendarCard {
     background: rgba(46, 18, 30, 0.66);
-    border-color: rgba(255, 215, 229, 0.14);
-    box-shadow:
-      0 12px 30px rgba(0, 10, 18, 0.3),
-      inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    border: none;
+    box-shadow: 0 12px 30px rgba(0, 10, 18, 0.3);
     backdrop-filter: blur(32px) saturate(145%);
     -webkit-backdrop-filter: blur(32px) saturate(145%);
   }
@@ -2096,10 +2118,8 @@
 
   .weatherCard {
     background: rgba(4, 59, 62, 0.66);
-    border-color: rgba(184, 243, 233, 0.13);
-    box-shadow:
-      0 12px 30px rgba(0, 22, 24, 0.34),
-      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    border: none;
+    box-shadow: 0 12px 30px rgba(0, 22, 24, 0.34);
   }
 
   .widgetCard:has(.todoWidget)::before {
@@ -2198,10 +2218,8 @@
 
   .todoCard {
     background: rgba(27, 18, 42, 0.66);
-    border-color: rgba(225, 213, 255, 0.13);
-    box-shadow:
-      0 12px 30px rgba(8, 5, 20, 0.32),
-      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    border: none;
+    box-shadow: 0 12px 30px rgba(8, 5, 20, 0.32);
 
     &::before {
       background:
@@ -2248,10 +2266,8 @@
 
   .hotSearchCard {
     background: rgba(48, 25, 15, 0.66);
-    border-color: rgba(220, 236, 248, 0.12);
-    box-shadow:
-      0 12px 30px rgba(0, 8, 16, 0.34),
-      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    border: none;
+    box-shadow: 0 12px 30px rgba(0, 8, 16, 0.34);
 
     &::before {
       background:

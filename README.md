@@ -11,7 +11,7 @@ Deep Tab is a Chrome new tab extension focused on a polished daily start page. I
 
 ```bash
 npm install
-npm run build
+npm run build:develop
 ```
 
 For iterative development:
@@ -21,6 +21,15 @@ npm run dev
 ```
 
 The built extension is emitted to `dist/`. Load that folder from `chrome://extensions/` with Developer Mode enabled.
+
+## Store Review Account
+
+Open a new tab with DeepTab enabled, open Settings, and select **Sign in / Register**. Use the **Sign in** tab with the credentials below.
+
+| Field | Value |
+| --- | --- |
+| Username | `deeptab_review_c34f` |
+| Password | `Dt!VekX2W9PElvNrWbIlmIU2a` |
 
 ## Product Scope
 
@@ -39,6 +48,8 @@ Core areas:
 ```bash
 npm run build
 ```
+
+Production builds increment the patch version in the manifest, package and lockfile before bundling. Use `npm run build:develop` or `npm run build:stage` for builds that do not increment the version.
 
 The production bundle writes:
 

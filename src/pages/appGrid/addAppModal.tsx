@@ -19,21 +19,11 @@ interface AddAppModalProps {
   onSuccess: () => void
 }
 
-type AppCategory = 'all' | 'efficiency' | 'ai' | 'dev' | 'study' | 'video' | 'social' | 'shopping' | 'design'
-type AppSort = 'today' | 'recent' | 'popular'
+import { getRecommendedSites, type RecommendedApp, type RecommendedSiteCategory } from './services/recommendedSites'
+import { normalizeLanguage } from '@/i18n/types'
 
-interface RecommendedApp {
-  key: string
-  name: string
-  icon: string
-  url: string
-  desc: string
-  category: Exclude<AppCategory, 'all'>
-  popularity: number
-  updatedAt: string
-  iconBg?: string
-  widgetSpan?: 2 | 4
-}
+type AppCategory = 'all' | RecommendedSiteCategory
+type AppSort = 'today' | 'recent' | 'popular'
 
 const categoryItems: { key: AppCategory }[] = [
   { key: 'all' },
@@ -330,7 +320,9 @@ const iconTextFromName = (value: string) => {
 const AddAppModal: React.FC<AddAppModalProps> = (props) => {
   const { open = false, editingApp = null, onClose, onSuccess } = props
   const { message } = App.useApp()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const catalogLanguage = normalizeLanguage(i18n.resolvedLanguage || i18n.language)
+  const [remoteCatalog, setRemoteCatalog] = useState<{ language: string; sites: RecommendedApp[] | null } | null>(null)
   const localizedCategoryItems = categoryItems.map((item) => ({
     ...item,
     label: t(`addAppCatalog.categories.${item.key}`, { defaultValue: categoryFallbacks[item.key] })
@@ -349,6 +341,15 @@ const AddAppModal: React.FC<AddAppModalProps> = (props) => {
   const urlValue = Form.useWatch('url', form)
   const categories = useAppCategoryStore((s) => s.categories)
   const initCategories = useAppCategoryStore((s) => s.init)
+
+  useEffect(() => {
+    if (!open || activeSidebar !== 'nav') return
+    let active = true
+    void getRecommendedSites(catalogLanguage).then((sites) => {
+      if (active) setRemoteCatalog({ language: catalogLanguage, sites })
+    })
+    return () => { active = false }
+  }, [open, activeSidebar, catalogLanguage])
 
   useEffect(() => {
     void initCategories()
@@ -402,8 +403,8 @@ const AddAppModal: React.FC<AddAppModalProps> = (props) => {
                   ? t('hotSearch.title')
                   : app.name
         }))
-      : navApps,
-    [activeSidebar, t]
+      : (remoteCatalog?.language === catalogLanguage ? remoteCatalog.sites : null) ?? navApps,
+    [activeSidebar, catalogLanguage, remoteCatalog, t]
   )
 
   const filteredRecommendedApps = useMemo(() => {

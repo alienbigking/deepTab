@@ -3,6 +3,7 @@
  */
 
 interface INotificationSettings {
+  enableAnnouncements?: boolean
   enableBrowserNotification: boolean
   enableEmailNotification: boolean
   enableSoundNotification: boolean
